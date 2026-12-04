@@ -410,88 +410,70 @@ async function guardarAlta(e) {
   }
 }
 
-// ===================== IMPORTAR (local + opcional sync) =====================
-function parseCSVText(text) {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) return [];
-  const sep = lines[0].includes('\t') ? '\t' : ',';
-  const rows = lines.map(l => l.split(sep).map(c => c.trim().replace(/^"|"$/g, '')));
-  const start = /apellido|nombre|profesion|localidad/i.test(rows[0].join(' ')) ? 1 : 0;
-  const result = [];
-  for (let i = start; i < rows.length; i++) {
-    const r = rows[i];
-    if (!r[0]) continue;
-    let lat = null, lng = null;
-    const coords = (r[7] || '').trim();
-    if (coords && coords.includes(',')) {
-      const parts = coords.split(',');
-      lat = parseFloat(parts[0]); lng = parseFloat(parts[1]);
-    }
-    result.push({
-      nombre: r[0] || '', profesion: r[1] || '', actividad: r[2] || '',
-      dias: r[3] || '', horario: r[4] || '', dependencia: r[5] || '',
-      localidad: r[6] || '', lat, lng, lugar: r[8] || ''
-    });
+// ===================== EXPORT EXCEL (.xlsx) =====================
+function exportarExcel() {
+  if (typeof XLSX === 'undefined') {
+    alert('No se pudo cargar la librería de exportación a Excel. Verificá tu conexión a internet.');
+    return;
   }
-  return result;
-}
 
-function importarDatosLocal(rawList) {
-  if (!rawList.length) { alert('No se encontraron filas válidas.'); return; }
-  const map = new Map();
-  rawList.forEach(p => {
-    const loc = p.localidad || 'Sin localidad';
-    if (!map.has(loc)) {
-      map.set(loc, {
-        id: loc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-'),
-        localidad: loc,
-        nombre: p.lugar || ('Centro ICAP ' + loc),
-        lat: p.lat, lng: p.lng, region: '',
-        profesionales: 0, horas: 0, estado: 'critico', staff: []
-      });
-    }
-    const c = map.get(loc);
-    c.staff.push({
-      nombre: p.nombre, profesion: p.profesion, actividad: p.actividad,
-      dias: p.dias, horario: p.horario, dependencia: p.dependencia
-    });
-    c.horas += estimarHorasSimple(p.horario, p.dias);
-    if (p.lat && p.lng) { c.lat = p.lat; c.lng = p.lng; }
-    if (p.lugar) c.nombre = p.lugar;
-  });
-  map.forEach(c => {
-    c.profesionales = c.staff.length;
-    c.estado = recalcularEstado(c.profesionales);
-  });
-  window.CENTROS = [...map.values()];
-  actualizarKPIsGlobales(window.CENTROS);
-  poblarFiltros(window.CENTROS);
-  aplicarFiltros();
-  cerrarModal('modalImportar');
-  alert(`Importados ${rawList.length} registros en ${window.CENTROS.length} centros (solo en esta sesión). Para persistir usá Exportar o cargá directo en la planilla.`);
-}
-
-// ===================== EXPORT CSV =====================
-function exportarCSV() {
   const centros = window.CENTROS || [];
-  const rows = [['APELLIDOS Y NOMBRES','PROFESION','ACTIVIDAD','DIAS','HORARIO','DEPENDENCIA','LOCALIDAD','COORDENADAS','LUGAR']];
+  const filas = [];
+
   centros.forEach(c => {
-    (c.staff || []).forEach(p => {
-      const coords = (c.lat && c.lng) ? `${c.lat}, ${c.lng}` : '';
-      rows.push([p.nombre, p.profesion, p.actividad, p.dias, p.horario, p.dependencia, c.localidad, coords, c.nombre]);
+    const coords = (c.lat != null && c.lng != null) ? `${c.lat}, ${c.lng}` : '';
+    const staff = c.staff || [];
+    if (!staff.length) {
+      filas.push({
+        'APELLIDOS Y NOMBRES': '',
+        'PROFESION': '',
+        'ACTIVIDAD': '',
+        'DIAS': '',
+        'HORARIO': '',
+        'DEPENDENCIA': '',
+        'LOCALIDAD': c.localidad || '',
+        'REGION': c.region || '',
+        'COORDENADAS': coords,
+        'LUGAR': c.nombre || ''
+      });
+      return;
+    }
+
+    staff.forEach(p => {
+      filas.push({
+        'APELLIDOS Y NOMBRES': p.nombre || '',
+        'PROFESION': p.profesion || '',
+        'ACTIVIDAD': p.actividad || '',
+        'DIAS': p.dias || '',
+        'HORARIO': p.horario || '',
+        'DEPENDENCIA': p.dependencia || '',
+        'LOCALIDAD': c.localidad || '',
+        'REGION': c.region || '',
+        'COORDENADAS': coords,
+        'LUGAR': c.nombre || ''
+      });
     });
   });
-  const csv = rows.map(r => r.map(cell => {
-    const s = String(cell ?? '');
-    return (s.includes(',') || s.includes('"') || s.includes('\n')) ? `"${s.replace(/"/g, '""')}"` : s;
-  }).join(',')).join('\n');
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `Centros_ICAP_Corrientes_${new Date().toISOString().slice(0,10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+
+  const worksheet = XLSX.utils.json_to_sheet(filas);
+  worksheet['!cols'] = [
+    { wch: 28 },
+    { wch: 28 },
+    { wch: 45 },
+    { wch: 24 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 10 },
+    { wch: 22 },
+    { wch: 26 }
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Centros ICAP');
+
+  const fecha = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(workbook, `Centros_ICAP_Corrientes_${fecha}.xlsx`);
 }
 
 // ===================== MODALES =====================
@@ -550,25 +532,8 @@ function bindEventos() {
   document.getElementById('btnCancelarAlta')?.addEventListener('click', () => cerrarModal('modalAlta'));
   document.getElementById('formAlta')?.addEventListener('submit', guardarAlta);
 
-  // Importar (local)
-  document.getElementById('btnImportar')?.addEventListener('click', () => abrirModal('modalImportar'));
-  document.getElementById('btnCerrarImportar')?.addEventListener('click', () => cerrarModal('modalImportar'));
-  document.getElementById('btnCancelarImportar')?.addEventListener('click', () => cerrarModal('modalImportar'));
-  document.getElementById('btnConfirmarImportar')?.addEventListener('click', () => {
-    const fileInput = document.getElementById('inputCSV');
-    const paste = document.getElementById('pasteExcel')?.value.trim();
-    if (fileInput?.files?.length) {
-      const reader = new FileReader();
-      reader.onload = ev => importarDatosLocal(parseCSVText(ev.target.result));
-      reader.readAsText(fileInput.files[0], 'UTF-8');
-    } else if (paste) {
-      importarDatosLocal(parseCSVText(paste));
-    } else {
-      alert('Seleccioná un archivo CSV o pegá datos desde Excel.');
-    }
-  });
-
-  document.getElementById('btnExportCSV')?.addEventListener('click', exportarCSV);
+  // Exportar Excel
+  document.getElementById('btnExportExcel')?.addEventListener('click', exportarExcel);
 
   // Botón refrescar datos desde planilla
   const btnRefresh = document.getElementById('btnRefresh');
