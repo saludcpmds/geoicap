@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Tablero de Control y Mapeo Territorial — Red de Centros del Interior | MDS Corrientes</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body { font-family: 'Barlow', system-ui, sans-serif; }
+    #map { height: 520px; border-radius: 1rem; z-index: 1; }
+    .leaflet-popup-content { font-size: 0.85rem; line-height: 1.4; min-width: 220px; }
+    .kpi-card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.1); }
+    .badge-completo { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .badge-parcial { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .badge-critico { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .marker-cluster { background: transparent !important; }
+    .region-label {
+      background: rgba(14, 116, 144, 0.9);
+      color: white;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      border: none;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+    @media (max-width: 640px) {
+      #map { height: 380px; }
+      header .banner-decor { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 antialiased">
+
+  <!-- HEADER INSTITUCIONAL -->
+  <header class="w-full bg-[#A4C2E8] shadow-sm mb-5 font-['Barlow',sans-serif]">
+    <div class="w-full flex items-center justify-between pr-4 sm:pr-6 h-16 sm:h-20 overflow-hidden">
+      <div class="flex items-center h-full gap-3 sm:gap-5">
+        <img src="baner-rojo.jpg" alt="Bloque Rojo" class="banner-decor h-full w-auto object-cover flex-shrink-0">
+        <img src="banner-amarillo.png" alt="Bloque Amarillo" class="banner-decor h-full w-auto object-cover flex-shrink-0 -ml-3 sm:-ml-5">
+        <img src="escudo-corrientes.png" alt="Escudo Corrientes" class="h-12 sm:h-16 w-auto object-contain flex-shrink-0 ml-1 sm:ml-2">
+        <div class="header-titles flex flex-col justify-center leading-none text-slate-900">
+          <span class="text-xs sm:text-base font-bold tracking-tight">Ministerio de</span>
+          <span class="text-xs sm:text-base font-bold tracking-tight">Desarrollo Social</span>
+          <span class="text-sm sm:text-xl font-black uppercase tracking-wider mt-0.5">CORRIENTES</span>
+        </div>
+        <div class="hidden md:block h-10 w-px bg-slate-400/40 mx-1"></div>
+        <div class="hidden md:flex flex-col justify-center leading-tight text-slate-800">
+          <span class="text-xs sm:text-sm font-medium">Dirección de</span>
+          <span class="text-xs sm:text-sm font-medium">Asistencia y</span>
+          <span class="text-xs sm:text-sm font-medium">Tratamiento</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+        <span class="text-xs sm:text-sm font-semibold text-slate-800 bg-white/80 backdrop-blur-sm px-3 py-1.5 rounded-full shadow-sm border border-white/50">
+          Red ICAP — Interior
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-3 sm:px-6 pb-12 space-y-5">
+
+    <!-- TÍTULO -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sky-100 text-sky-700">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </span>
+            <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Tablero de Control y Mapeo Territorial</h1>
+          </div>
+          <p class="text-sm text-slate-600 ml-10">Red de Centros del Interior — Gestión sanitaria descentralizada, análisis de cobertura por disciplina y dotación interdisciplinaria</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnExportCSV" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-sm transition">
+            ↓ Exportar CSV
+          </button>
+          <button id="btnVerTodo" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-sm transition">
+            Ver toda la provincia
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Centros Activos -->
+      <div class="kpi-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Centros Activos</p>
+            <p class="mt-1 text-3xl font-extrabold text-slate-900" id="kpiCentros">0</p>
+            <p class="mt-1 text-xs text-slate-500 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
+              <span id="kpiLocalidades">0</span> localidades cubiertas
+            </p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center text-sky-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prestaciones Totales -->
+      <div class="kpi-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prestaciones Totales</p>
+            <p class="mt-1 text-3xl font-extrabold text-slate-900" id="kpiPrestaciones">0</p>
+            <p class="mt-1 text-xs text-slate-500">
+              <span id="kpiPromedio">0</span> profesionales / centro
+            </p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carga Horaria Semanal -->
+      <div class="kpi-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Carga Horaria Semanal</p>
+            <p class="mt-1 text-3xl font-extrabold text-slate-900" id="kpiHoras">0</p>
+            <p class="mt-1 text-xs text-slate-500">
+              Promedio <span id="kpiHorasProm">0</span> hs / centro
+            </p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alertas de Brecha -->
+      <div class="kpi-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Alertas de Brecha Crítica</p>
+            <p class="mt-1 text-3xl font-extrabold text-rose-700" id="kpiBrechas">0</p>
+            <p class="mt-1 text-xs text-slate-500">
+              <span id="kpiParciales">0</span> con cobertura parcial
+            </p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FILTROS -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Buscador -->
+        <div class="lg:col-span-1">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Buscar Centro, Localidad o Profesional</label>
+          <div class="relative">
+            <input type="text" id="filtroBusqueda" placeholder="Ej: Goya, Lic. Gómez, Virasoro..."
+                   class="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          </div>
+        </div>
+
+        <!-- Localidad -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Localidad</label>
+          <select id="filtroLocalidad" class="w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition">
+            <option value="">Todas las localidades</option>
+          </select>
+        </div>
+
+        <!-- Región Sanitaria -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Región Sanitaria</label>
+          <select id="filtroRegion" class="w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition">
+            <option value="">Todas las regiones</option>
+            <option value="I">Región I</option>
+            <option value="II">Región II</option>
+            <option value="III">Región III</option>
+            <option value="IV">Región IV</option>
+            <option value="V">Región V</option>
+            <option value="VI">Región VI</option>
+            <option value="VII">Región VII</option>
+          </select>
+        </div>
+
+        <!-- Especialidad / Profesión -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Especialidad / Profesión</label>
+          <select id="filtroEspecialidad" class="w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200 transition">
+            <option value="">Todas las especialidades</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Leyenda estado cobertura -->
+      <div class="mt-4 flex flex-wrap items-center gap-4 text-xs">
+        <span class="font-semibold text-slate-600">Estado Cobertura:</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Equipo Completo</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400"></span> Cobertura Parcial</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500"></span> Brecha Crítica</span>
+        <button id="btnLimpiarFiltros" class="ml-auto text-sky-700 hover:text-sky-900 font-semibold underline">Limpiar filtros</button>
+      </div>
+    </section>
+
+    <!-- MAPA + LISTA -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Mapa -->
+      <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+            Geolocalización de Dispositivos Territoriales
+          </h2>
+          <div class="flex items-center gap-2 text-xs">
+            <button id="btnToggleRegiones" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium">Regiones</button>
+            <button id="btnToggleDeptos" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium">Departamentos</button>
+          </div>
+        </div>
+        <div id="map" class="w-full"></div>
+      </div>
+
+      <!-- Lista de centros -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col max-h-[600px]">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
+          <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide">Centros</h2>
+          <span id="contadorCentros" class="text-xs font-mono text-slate-500">0 centros</span>
+        </div>
+        <div id="listaCentros" class="flex-1 overflow-y-auto p-3 space-y-2">
+          <!-- se llena por JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- DETALLE DE PROFESIONALES DEL CENTRO SELECCIONADO -->
+    <section id="detalleCentro" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm">
+      <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900" id="detalleTitulo">—</h2>
+          <p class="text-sm text-slate-500" id="detalleSubtitulo">—</p>
+        </div>
+        <button id="btnCerrarDetalle" class="text-sm font-semibold text-slate-500 hover:text-slate-800">✕ Cerrar</button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-xs font-mono uppercase text-slate-500 border-b border-slate-100">
+            <tr>
+              <th class="px-3 py-2 font-semibold">Profesional</th>
+              <th class="px-3 py-2 font-semibold">Profesión</th>
+              <th class="px-3 py-2 font-semibold">Actividad</th>
+              <th class="px-3 py-2 font-semibold">Días</th>
+              <th class="px-3 py-2 font-semibold">Horario</th>
+              <th class="px-3 py-2 font-semibold">Dependencia</th>
+            </tr>
+          </thead>
+          <tbody id="tablaProfesionales" class="divide-y divide-slate-100 text-slate-700">
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="centros_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
