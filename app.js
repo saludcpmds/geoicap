@@ -14,6 +14,25 @@ let centrosVisibles = [];
 let regionesVisibles = true;
 let deptosVisibles = false;
 
+// Normaliza clave de localidad para conteo y filtros consistentes
+function claveLocalidad(loc) {
+  return String(loc || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+// Etiqueta visible del centro (si hay más de un centro en la misma localidad, aclara el centro/lugar)
+function etiquetaCentro(centro, todosLosCentros = []) {
+  const loc = (centro.localidad || '').trim();
+  const mismoLoc = todosLosCentros.filter(c => claveLocalidad(c.localidad) === claveLocalidad(loc));
+  if (mismoLoc.length > 1 && centro.nombre && claveLocalidad(centro.nombre) !== claveLocalidad(loc)) {
+    return `${loc} — ${centro.nombre}`;
+  }
+  return loc || centro.nombre || 'Centro ICAP';
+}
+
 // ===================== INIT =====================
 document.addEventListener('DOMContentLoaded', async () => {
   mostrarEstadoCarga(true);
@@ -21,7 +40,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     await cargarDatosDesdeAPI();
   } catch (err) {
     console.error(err);
-    // Fallback a datos locales si existen
     if (typeof CENTROS_DATA !== 'undefined') {
       window.CENTROS = JSON.parse(JSON.stringify(CENTROS_DATA));
       console.warn('Usando datos locales de respaldo');
@@ -64,7 +82,7 @@ async function enviarAltaAPI(payload) {
   const res = await fetch(API_URL, {
     method: 'POST',
     redirect: 'follow',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita preflight CORS en Apps Script
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ action: 'add', ...payload })
   });
   const json = await res.json();
@@ -120,6 +138,13 @@ async function cargarCapaDepartamentos() {
 // ===================== KPIs GLOBALES (FIJOS) =====================
 function actualizarKPIsGlobales(centros) {
   const totalCentros = centros.length;
+  const localidadesUnicas = new Set(
+    centros
+      .map(c => (c.localidad || '').trim())
+      .filter(Boolean)
+      .map(l => claveLocalidad(l))
+  ).size;
+
   const totalProf = centros.reduce((s, c) => s + (c.profesionales || 0), 0);
   const totalHoras = centros.reduce((s, c) => s + (c.horas || 0), 0);
   const criticos = centros.filter(c => c.estado === 'critico').length;
@@ -128,7 +153,7 @@ function actualizarKPIsGlobales(centros) {
   const horasProm = totalCentros > 0 ? Math.round(totalHoras / totalCentros) : 0;
 
   setText('kpiCentros', totalCentros);
-  setText('kpiLocalidades', totalCentros);
+  setText('kpiLocalidades', localidadesUnicas);
   setText('kpiPrestaciones', totalProf);
   setText('kpiPromedio', promedio);
   setText('kpiHoras', totalHoras.toLocaleString('es-AR'));
@@ -150,10 +175,17 @@ function poblarFiltros(data) {
   while (selLoc.options.length > 1) selLoc.remove(1);
   while (selEsp.options.length > 1) selEsp.remove(1);
 
-  const localidades = [...new Set(data.map(c => c.localidad))].sort();
-  localidades.forEach(loc => {
+  const mapaLoc = new Map();
+  data.forEach(c => {
+    const raw = (c.localidad || '').trim();
+    if (!raw) return;
+    const key = claveLocalidad(raw);
+    if (!mapaLoc.has(key)) mapaLoc.set(key, raw);
+  });
+  [...mapaLoc.values()].sort((a, b) => a.localeCompare(b, 'es')).forEach(loc => {
     const opt = document.createElement('option');
-    opt.value = loc; opt.textContent = loc;
+    opt.value = loc;
+    opt.textContent = loc;
     selLoc.appendChild(opt);
   });
 
@@ -161,9 +193,10 @@ function poblarFiltros(data) {
   data.forEach(c => (c.staff || []).forEach(p => {
     if (p.profesion && p.profesion !== '-' && p.profesion !== '--------------') profesiones.add(p.profesion.trim());
   }));
-  [...profesiones].sort().forEach(prof => {
+  [...profesiones].sort((a, b) => a.localeCompare(b, 'es')).forEach(prof => {
     const opt = document.createElement('option');
-    opt.value = prof; opt.textContent = prof;
+    opt.value = prof;
+    opt.textContent = prof;
     selEsp.appendChild(opt);
   });
 }
@@ -176,11 +209,13 @@ function aplicarFiltros() {
   const esp = document.getElementById('filtroEspecialidad')?.value || '';
 
   centrosVisibles = data.filter(c => {
-    if (loc && c.localidad !== loc) return false;
+    if (loc && claveLocalidad(c.localidad) !== claveLocalidad(loc)) return false;
     if (reg && c.region !== reg) return false;
     if (esp && !(c.staff || []).some(p => p.profesion === esp)) return false;
     if (q) {
-      const matchC = (c.localidad || '').toLowerCase().includes(q) || (c.nombre || '').toLowerCase().includes(q);
+      const matchC =
+        (c.localidad || '').toLowerCase().includes(q) ||
+        (c.nombre || '').toLowerCase().includes(q);
       const matchP = (c.staff || []).some(p =>
         (p.nombre || '').toLowerCase().includes(q) ||
         (p.profesion || '').toLowerCase().includes(q) ||
@@ -205,6 +240,7 @@ function renderListaCentros(centros) {
     cont.innerHTML = '<p class="text-center text-slate-400 text-sm py-8">No hay centros con los filtros seleccionados.</p>';
     return;
   }
+  const todos = window.CENTROS || [];
   const orden = { critico: 0, parcial: 1, completo: 2 };
   const sorted = [...centros].sort((a, b) => (orden[a.estado] ?? 3) - (orden[b.estado] ?? 3));
 
@@ -212,6 +248,7 @@ function renderListaCentros(centros) {
     const badgeClass = c.estado === 'completo' ? 'badge-completo' : c.estado === 'parcial' ? 'badge-parcial' : 'badge-critico';
     const badgeText = c.estado === 'completo' ? 'Equipo Completo' : c.estado === 'parcial' ? 'Cobertura Parcial' : 'Brecha Crítica';
     const colorDot = c.estado === 'completo' ? 'bg-emerald-500' : c.estado === 'parcial' ? 'bg-amber-400' : 'bg-rose-500';
+    const titulo = etiquetaCentro(c, todos);
 
     const card = document.createElement('div');
     card.className = 'rounded-xl border border-slate-200 bg-slate-50/50 p-3 cursor-pointer hover:border-sky-400 hover:bg-white transition';
@@ -220,7 +257,7 @@ function renderListaCentros(centros) {
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full ${colorDot} flex-shrink-0"></span>
-            <p class="font-bold text-sm text-slate-900 truncate">${c.localidad}</p>
+            <p class="font-bold text-sm text-slate-900 truncate">${titulo}</p>
           </div>
           <p class="text-xs text-slate-500 mt-0.5 truncate">${c.nombre || ''}</p>
           <div class="flex flex-wrap gap-1.5 mt-2">
@@ -246,6 +283,7 @@ function renderListaCentros(centros) {
 function renderMarcadores(centros) {
   if (!markersLayer) return;
   markersLayer.clearLayers();
+  const todos = window.CENTROS || [];
   const iconSalud = L.icon({
     iconUrl: '3304549.png', iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -32]
   });
@@ -253,6 +291,7 @@ function renderMarcadores(centros) {
   centros.forEach(c => {
     if (!c.lat || !c.lng) return;
     const marker = L.marker([c.lat, c.lng], { icon: iconSalud });
+    const titulo = etiquetaCentro(c, todos);
     const staffPreview = (c.staff || []).slice(0, 5).map(p =>
       `<div style="font-size:0.75rem;margin-top:2px;">• ${p.nombre} <span style="color:#64748b;">(${p.profesion})</span></div>`
     ).join('');
@@ -260,8 +299,8 @@ function renderMarcadores(centros) {
 
     marker.bindPopup(`
       <div style="min-width:210px;">
-        <div style="font-size:0.7rem;font-weight:700;color:#0ea5e9;text-transform:uppercase;">Centro ICAP</div>
-        <div style="font-size:1.05rem;font-weight:800;color:#0f172a;margin:2px 0 6px;">${c.localidad}</div>
+        <div style="font-size:0.7rem;font-weight:700;color:#0ea5e9;text-transform:uppercase;">Centro ICAP · ${c.localidad || ''}</div>
+        <div style="font-size:1.05rem;font-weight:800;color:#0f172a;margin:2px 0 6px;">${titulo}</div>
         <div style="font-size:0.78rem;color:#475569;margin-bottom:6px;">${c.nombre || ''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <span style="font-size:0.7rem;font-weight:700;padding:2px 6px;border-radius:4px;background:${c.estado==='completo'?'#dcfce7':c.estado==='parcial'?'#fef3c7':'#fee2e2'};color:${c.estado==='completo'?'#166534':c.estado==='parcial'?'#92400e':'#991b1b'};">
@@ -289,7 +328,7 @@ function seleccionarCentro(c) {
   const sec = document.getElementById('detalleCentro');
   if (!sec) return;
   sec.classList.remove('hidden');
-  setText('detalleTitulo', c.localidad);
+  setText('detalleTitulo', etiquetaCentro(c, window.CENTROS || []));
   setText('detalleSubtitulo', `${c.nombre || ''} · ${c.profesionales} profesionales · ${c.horas} hs/semana · Región ${c.region || '—'}`);
   const tbody = document.getElementById('tablaProfesionales');
   tbody.innerHTML = '';
@@ -352,6 +391,12 @@ async function guardarAlta(e) {
   const profesion = document.getElementById('altaProfesion').value.trim();
   if (!localidad || !nombre || !profesion) return;
 
+  const lugarIngresado = document.getElementById('altaLugar').value.trim();
+  const latVal = parseFloat(document.getElementById('altaLat').value);
+  const lngVal = parseFloat(document.getElementById('altaLng').value);
+  const lat = Number.isFinite(latVal) ? latVal : null;
+  const lng = Number.isFinite(lngVal) ? lngVal : null;
+
   const payload = {
     localidad,
     nombre,
@@ -360,9 +405,9 @@ async function guardarAlta(e) {
     dias: document.getElementById('altaDias').value.trim(),
     horario: document.getElementById('altaHorario').value.trim(),
     dependencia: document.getElementById('altaDependencia').value.trim(),
-    lugar: document.getElementById('altaLugar').value.trim() || ('Centro ICAP ' + localidad),
-    lat: parseFloat(document.getElementById('altaLat').value) || null,
-    lng: parseFloat(document.getElementById('altaLng').value) || null,
+    lugar: lugarIngresado || ('Centro ICAP ' + localidad),
+    lat,
+    lng,
     region: document.getElementById('altaRegion').value
   };
 
@@ -373,8 +418,6 @@ async function guardarAlta(e) {
     await enviarAltaAPI(payload);
 
     const horas = estimarHorasSimple(payload.horario, payload.dias);
-    const id = localidad.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-');
-    let centro = (window.CENTROS || []).find(c => c.localidad.toLowerCase() === localidad.toLowerCase());
     const staffItem = {
       nombre: payload.nombre,
       profesion: payload.profesion,
@@ -384,20 +427,38 @@ async function guardarAlta(e) {
       dependencia: payload.dependencia
     };
 
+    // Busca centro por localidad + coordenadas (si hay) o por localidad + lugar
+    let centro = (window.CENTROS || []).find(c => {
+      if (claveLocalidad(c.localidad) !== claveLocalidad(localidad)) return false;
+      if (lat != null && lng != null && c.lat != null && c.lng != null) {
+        return Math.abs(c.lat - lat) < 0.0005 && Math.abs(c.lng - lng) < 0.0005;
+      }
+      if (lugarIngresado && c.nombre) {
+        return claveLocalidad(c.nombre) === claveLocalidad(lugarIngresado);
+      }
+      return true;
+    });
+
     if (centro) {
       centro.staff.push(staffItem);
       centro.profesionales = centro.staff.length;
       centro.horas += horas;
       centro.estado = recalcularEstado(centro.profesionales);
-      if (payload.lat && payload.lng) { centro.lat = payload.lat; centro.lng = payload.lng; }
+      if (lat != null && lng != null) { centro.lat = lat; centro.lng = lng; }
       if (payload.region) centro.region = payload.region;
     } else {
+      const slugBase = claveLocalidad(`${localidad}-${lugarIngresado || (lat && lng ? `${lat}-${lng}` : 'nuevo')}`)
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
       centro = {
-        id, localidad,
+        id: slugBase || ('centro-' + Date.now()),
+        localidad,
         nombre: payload.lugar,
-        lat: payload.lat, lng: payload.lng,
+        lat,
+        lng,
         region: payload.region || '',
-        profesionales: 1, horas,
+        profesionales: 1,
+        horas,
         estado: recalcularEstado(1),
         staff: [staffItem]
       };
@@ -465,16 +526,8 @@ function exportarExcel() {
 
   const worksheet = XLSX.utils.json_to_sheet(filas);
   worksheet['!cols'] = [
-    { wch: 28 },
-    { wch: 28 },
-    { wch: 45 },
-    { wch: 24 },
-    { wch: 28 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 10 },
-    { wch: 22 },
-    { wch: 26 }
+    { wch: 28 }, { wch: 28 }, { wch: 45 }, { wch: 24 }, { wch: 28 },
+    { wch: 20 }, { wch: 20 }, { wch: 10 }, { wch: 22 }, { wch: 26 }
   ];
 
   const workbook = XLSX.utils.book_new();
@@ -536,16 +589,13 @@ function bindEventos() {
     }
   });
 
-  // Alta
   document.getElementById('btnAlta')?.addEventListener('click', () => abrirModal('modalAlta'));
   document.getElementById('btnCerrarAlta')?.addEventListener('click', () => cerrarModal('modalAlta'));
   document.getElementById('btnCancelarAlta')?.addEventListener('click', () => cerrarModal('modalAlta'));
   document.getElementById('formAlta')?.addEventListener('submit', guardarAlta);
 
-  // Exportar Excel
   document.getElementById('btnExportExcel')?.addEventListener('click', exportarExcel);
 
-  // Botón refrescar datos desde planilla
   const btnRefresh = document.getElementById('btnRefresh');
   if (btnRefresh) {
     btnRefresh.addEventListener('click', async () => {
