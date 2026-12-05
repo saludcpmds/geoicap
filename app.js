@@ -73,14 +73,21 @@ async function enviarAltaAPI(payload) {
 }
 
 // ===================== MAPA =====================
+function getZoomProvincia() {
+  return window.innerWidth < 640 ? 6 : 7;
+}
+
 function initMap() {
-  map = L.map('map', { center: [-28.5, -57.8], zoom: 7, zoomControl: true });
+  map = L.map('map', { center: [-28.5, -57.8], zoom: getZoomProvincia(), zoomControl: true });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap | MDS Corrientes', maxZoom: 18
   }).addTo(map);
   markersLayer = L.layerGroup().addTo(map);
   cargarCapaRegiones();
   cargarCapaDepartamentos();
+
+  setTimeout(() => map?.invalidateSize(), 200);
+  window.addEventListener('resize', () => map?.invalidateSize());
 }
 
 async function cargarCapaRegiones() {
@@ -226,7 +233,10 @@ function renderListaCentros(centros) {
       </div>`;
     card.addEventListener('click', () => {
       seleccionarCentro(c);
-      if (c.lat && c.lng) map.flyTo([c.lat, c.lng], 12, { duration: 0.8 });
+      if (c.lat && c.lng) {
+        map.invalidateSize();
+        map.flyTo([c.lat, c.lng], 12, { duration: 0.8 });
+      }
     });
     cont.appendChild(card);
   });
@@ -249,7 +259,7 @@ function renderMarcadores(centros) {
     const more = (c.staff || []).length > 5 ? `<div style="font-size:0.72rem;color:#64748b;margin-top:4px;">+ ${c.staff.length - 5} más...</div>` : '';
 
     marker.bindPopup(`
-      <div style="min-width:240px;">
+      <div style="min-width:210px;">
         <div style="font-size:0.7rem;font-weight:700;color:#0ea5e9;text-transform:uppercase;">Centro ICAP</div>
         <div style="font-size:1.05rem;font-weight:800;color:#0f172a;margin:2px 0 6px;">${c.localidad}</div>
         <div style="font-size:0.78rem;color:#475569;margin-bottom:6px;">${c.nombre || ''}</div>
@@ -360,10 +370,8 @@ async function guardarAlta(e) {
   if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
 
   try {
-    // 1. Guardar en la planilla
     await enviarAltaAPI(payload);
 
-    // 2. Actualizar en memoria local
     const horas = estimarHorasSimple(payload.horario, payload.dias);
     const id = localidad.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-');
     let centro = (window.CENTROS || []).find(c => c.localidad.toLowerCase() === localidad.toLowerCase());
@@ -507,7 +515,9 @@ function bindEventos() {
   });
 
   document.getElementById('btnVerTodo')?.addEventListener('click', () => {
-    map?.flyTo([-28.5, -57.8], 7, { duration: 0.9 });
+    if (!map) return;
+    map.invalidateSize();
+    map.flyTo([-28.5, -57.8], getZoomProvincia(), { duration: 0.9 });
   });
 
   document.getElementById('btnToggleRegiones')?.addEventListener('click', () => {
