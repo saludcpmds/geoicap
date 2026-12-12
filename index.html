@@ -33,6 +33,11 @@
       border: none;
       box-shadow: 0 1px 4px rgba(0,0,0,0.3);
     }
+    .layer-active {
+      background: #0ea5e9 !important;
+      color: #fff !important;
+      border-color: #0284c7 !important;
+    }
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(15,23,42,0.55); backdrop-filter: blur(4px);
       display: flex; align-items: center; justify-content: center; z-index: 9999;
@@ -228,6 +233,7 @@
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <button id="btnToggleRegiones" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium">Regiones</button>
             <button id="btnToggleDeptos" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium">Departamentos</button>
+            <button id="btnToggleHospitales" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium" title="Hospitales de referencia ICAP">Hospitales</button>
             <button id="btnVerTodo" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium">Ver provincia</button>
           </div>
         </div>
@@ -354,6 +360,7 @@
   </div>
 
   <script src="centros_data.js"></script>
+  <script src="hospitales_data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
